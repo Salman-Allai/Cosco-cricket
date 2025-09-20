@@ -1,29 +1,24 @@
 import { useState, useEffect } from 'react';
 import { Users, RotateCcw, Trophy, Ticket as Cricket, Download } from 'lucide-react';
 
-// Helper function to convert numbers to words
-const numberToWord = (num: number): string => {
-  const words = [
-    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
-    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty',
-    'Twenty One', 'Twenty Two', 'Twenty Three', 'Twenty Four', 'Twenty Five', 'Twenty Six', 'Twenty Seven', 'Twenty Eight', 'Twenty Nine', 'Thirty'
-  ];
-  return words[num] || num.toString();
-};
-
 interface PlayerAssignment {
   position: number;
   playerNumber: number;
+  playerName: string;
   timestamp: number;
 }
 
 function App() {
   const [totalPlayers, setTotalPlayers] = useState<number>(15);
+  const [playerNames, setPlayerNames] = useState<string[]>([]);
+  const [currentNameInput, setCurrentNameInput] = useState<string>('');
+  const [isAddingNames, setIsAddingNames] = useState<boolean>(false);
   const [availablePositions, setAvailablePositions] = useState<number[]>([]);
   const [assignments, setAssignments] = useState<PlayerAssignment[]>([]);
   const [currentPlayerNumber, setCurrentPlayerNumber] = useState<number>(1);
   const [isGameStarted, setIsGameStarted] = useState<boolean>(false);
   const [lastAssignedPosition, setLastAssignedPosition] = useState<number | null>(null);
+  const [lastAssignedPlayerName, setLastAssignedPlayerName] = useState<string>('');
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallButton, setShowInstallButton] = useState<boolean>(false);
 
@@ -37,15 +32,8 @@ function App() {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
-    // Register service worker
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js')
-        .then((registration) => {
-          console.log('SW registered: ', registration);
-        })
-        .catch((registrationError) => {
-          console.log('SW registration failed: ', registrationError);
-        });
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
     return () => {
@@ -64,17 +52,36 @@ function App() {
     }
   };
 
-  // Initialize available positions when total players changes
+  // Reset state when total players changes
   useEffect(() => {
     if (!isGameStarted) {
       setAvailablePositions(Array.from({ length: totalPlayers }, (_, i) => i + 1));
       setAssignments([]);
       setCurrentPlayerNumber(1);
+      setPlayerNames([]);
+      setIsAddingNames(false);
     }
   }, [totalPlayers, isGameStarted]);
 
+  const addPlayerName = () => {
+    if (currentNameInput.trim() && playerNames.length < totalPlayers) {
+      setPlayerNames(prev => [...prev, currentNameInput.trim()]);
+      setCurrentNameInput('');
+    }
+  };
+
+  const removePlayerName = (index: number) => {
+    setPlayerNames(prev => prev.filter((_, i) => i !== index));
+  };
+
   const startGame = () => {
+    setIsAddingNames(true);
+    setPlayerNames([]);
+  };
+
+  const beginAssignments = () => {
     setIsGameStarted(true);
+    setIsAddingNames(false);
     setAvailablePositions(Array.from({ length: totalPlayers }, (_, i) => i + 1));
     setAssignments([]);
     setCurrentPlayerNumber(1);
@@ -85,25 +92,31 @@ function App() {
 
     const randomIndex = Math.floor(Math.random() * availablePositions.length);
     const selectedPosition = availablePositions[randomIndex];
+    const currentPlayerName = playerNames[currentPlayerNumber - 1] || `Player ${currentPlayerNumber}`;
 
     const newAssignment: PlayerAssignment = {
       position: selectedPosition,
       playerNumber: currentPlayerNumber,
-      timestamp: Date.now()
+      playerName: currentPlayerName,
+      timestamp: Date.now(),
     };
 
     setAssignments(prev => [...prev, newAssignment]);
     setAvailablePositions(prev => prev.filter((_, index) => index !== randomIndex));
     setCurrentPlayerNumber(prev => prev + 1);
     setLastAssignedPosition(selectedPosition);
+    setLastAssignedPlayerName(currentPlayerName);
   };
 
   const resetGame = () => {
     setIsGameStarted(false);
+    setIsAddingNames(false);
     setAvailablePositions([]);
     setAssignments([]);
     setCurrentPlayerNumber(1);
     setLastAssignedPosition(null);
+    setLastAssignedPlayerName('');
+    setPlayerNames([]);
   };
 
   const sortedAssignments = [...assignments].sort((a, b) => a.position - b.position);
@@ -121,7 +134,6 @@ function App() {
             <p className="text-gray-600">Batting Order Generator</p>
           </div>
 
-          {/* Install App Button */}
           {showInstallButton && (
             <div className="mb-6">
               <button
@@ -158,8 +170,68 @@ function App() {
             className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors duration-200 flex items-center justify-center space-x-2"
           >
             <Users className="w-5 h-5" />
-            <span>Start Game</span>
+            <span>Add Player Names</span>
           </button>
+
+          {isAddingNames && (
+            <div className="mt-6 p-4 bg-gray-50 rounded-xl">
+              <h3 className="text-lg font-semibold text-gray-800 mb-4">
+                Add Player Names ({playerNames.length}/{totalPlayers})
+              </h3>
+
+              <div className="flex space-x-2 mb-4">
+                  <input
+                  type="text"
+                  value={currentNameInput}
+                  onChange={(e) => setCurrentNameInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && addPlayerName()}
+                  placeholder="Enter player name"
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+                <button
+                  onClick={addPlayerName}
+                  disabled={!currentNameInput.trim() || playerNames.length >= totalPlayers}
+                  className="bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-lg transition-colors duration-200"
+                >
+                  Add
+                </button>
+              </div>
+
+              {playerNames.length > 0 && (
+                <div className="mb-4">
+                  <h4 className="text-sm font-medium text-gray-700 mb-2">Added Players:</h4>
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {playerNames.map((name, index) => (
+                      <div key={index} className="flex items-center justify-between bg-white px-3 py-2 rounded-lg">
+                        <span className="text-sm">{index + 1}. {name}</span>
+                        <button
+                          onClick={() => removePlayerName(index)}
+                          className="text-red-500 hover:text-red-700 text-sm"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {playerNames.length === totalPlayers && (
+                <button
+                  onClick={beginAssignments}
+                  className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors duration-200 flex items-center justify-center space-x-2"
+                >
+                  <Trophy className="w-5 h-5" />
+                  <span>Start Game</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="fixed bottom-2 right-2 text-xs sm:text-sm text-gray-500">
+          Designed by <span className="font-semibold text-gray-700">Salman Allai</span>
         </div>
       </div>
     );
@@ -190,7 +262,6 @@ function App() {
         </div>
 
         <div className="grid lg:grid-cols-2 gap-4 sm:gap-6">
-          {/* Last Assigned Position - Show prominently when someone gets a position */}
           {lastAssignedPosition && (
             <div className="lg:col-span-2 bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl shadow-lg p-6 sm:p-8 text-white animate-fade-in">
               <div className="text-center">
@@ -198,10 +269,10 @@ function App() {
                   <span className="text-2xl sm:text-3xl font-bold">{lastAssignedPosition}</span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-bold mb-2">
-                  {numberToWord(currentPlayerNumber - 1)} Got Position {lastAssignedPosition}!
+                  {lastAssignedPlayerName} Got Position {lastAssignedPosition}!
                 </h2>
                 <p className="text-green-100 text-base sm:text-lg">
-                  You will bat at position {lastAssignedPosition} in the batting order
+                  {lastAssignedPlayerName} will bat at position {lastAssignedPosition}
                 </p>
                 <button
                   onClick={() => setLastAssignedPosition(null)}
@@ -216,7 +287,7 @@ function App() {
           {/* Get Position Section */}
           <div className="bg-white rounded-2xl shadow-lg p-4 sm:p-6">
             <h2 className="text-xl font-semibold text-gray-800 mb-4">Get Your Position</h2>
-            
+
             {isGameComplete ? (
               <div className="text-center py-8">
                 <div className="bg-green-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -234,24 +305,26 @@ function App() {
             ) : (
               <div className="text-center">
                 <div className="mb-6">
-                  <div className="text-2xl sm:text-3xl font-bold text-green-600 mb-2">Player {numberToWord(currentPlayerNumber)}</div>
+                  <div className="text-2xl sm:text-3xl font-bold text-green-600 mb-2">
+                    {playerNames[currentPlayerNumber - 1] || `Player ${currentPlayerNumber}`}
+                  </div>
                   <p className="text-sm sm:text-base text-gray-600">
                     {lastAssignedPosition ? 'Next player can get their position' : 'Tap to get your batting position'}
                   </p>
                 </div>
-                
+
                 <button
                   onClick={getRandomPosition}
                   disabled={!!lastAssignedPosition}
                   className={`w-full font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform ${
-                    lastAssignedPosition 
-                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed' 
+                    lastAssignedPosition
+                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                       : 'bg-green-600 hover:bg-green-700 text-white hover:scale-105 active:scale-95'
                   }`}
                 >
                   {lastAssignedPosition ? 'Position Assigned' : 'Get My Batting Position'}
                 </button>
-                
+
                 <div className="mt-4 text-sm text-gray-500">
                   {availablePositions.length} positions remaining
                 </div>
@@ -262,7 +335,7 @@ function App() {
           {/* Current Batting Order */}
           <div className="bg-white rounded-2xl shadow-lg p-4 sm:p-6">
             <h2 className="text-xl font-semibold text-gray-800 mb-4">Current Batting Order</h2>
-            
+
             {assignments.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <p>No positions assigned yet</p>
@@ -273,20 +346,18 @@ function App() {
                   <div
                     key={assignment.timestamp}
                     className="flex items-center justify-between bg-gray-50 rounded-lg p-3 animate-fade-in"
-                    style={{
-                      animationDelay: `${index * 100}ms`
-                    }}
+                    style={{ animationDelay: `${index * 100}ms` }}
                   >
                     <div className="flex items-center space-x-3">
                       <div className="bg-green-600 text-white w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-semibold text-xs sm:text-sm">
                         {assignment.position}
                       </div>
                       <span className="font-medium text-gray-800 text-sm sm:text-base">
-                        Player {numberToWord(assignment.playerNumber)}
+                        {assignment.playerName}
                       </span>
                     </div>
                     <div className="text-xs sm:text-sm text-gray-500">
-                      Position {assignment.position}
+                      Batting Position: <span className="font-bold">{assignment.position}</span>
                     </div>
                   </div>
                 ))}
@@ -311,6 +382,10 @@ function App() {
           </div>
         </div>
       </div>
+
+    
+
+
     </div>
   );
 }
