@@ -1,0 +1,6 @@
+{
+  "appId": "com.Cosco.cricketorder",
+  "appName": "Cosco Cricket ",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
